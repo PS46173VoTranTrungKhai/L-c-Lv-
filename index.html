@@ -1,0 +1,322 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Offline Filter Tool - Lv & Year</title>
+  <style>
+    :root { font-family: system-ui, -apple-system, Segoe UI, Roboto, Arial, sans-serif; }
+    body { margin: 0; background: #0b1220; color: #e8eefc; }
+    .wrap { max-width: 1100px; margin: 0 auto; padding: 20px; }
+    h1 { margin: 0 0 14px; font-size: 18px; }
+    .grid { display: grid; grid-template-columns: 1fr; gap: 12px; }
+    @media (min-width: 980px){ .grid { grid-template-columns: 1fr 1fr; } }
+    .card { background: #121c33; border: 1px solid rgba(255,255,255,.08); border-radius: 14px; padding: 14px; }
+    label { display:block; font-size: 12px; opacity: .9; margin-bottom: 6px; }
+    textarea { width: 100%; min-height: 360px; resize: vertical; border-radius: 12px; border: 1px solid rgba(255,255,255,.12);
+      background: #0c1429; color: #e8eefc; padding: 12px; outline: none; line-height: 1.4; }
+    input, select { width: 100%; border-radius: 12px; border: 1px solid rgba(255,255,255,.12);
+      background: #0c1429; color: #e8eefc; padding: 10px 12px; outline: none; }
+    .row { display:grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .row3 { display:grid; grid-template-columns: 1fr 1fr 1fr; gap: 10px; }
+    .btns { display:flex; flex-wrap: wrap; gap: 10px; margin-top: 10px; }
+    button { border: 0; border-radius: 12px; padding: 10px 14px; cursor: pointer; font-weight: 600; }
+    .primary { background: #4c7dff; color: #061022; }
+    .ghost { background: transparent; color: #e8eefc; border: 1px solid rgba(255,255,255,.18); }
+    .danger { background: #ff4c6a; color: #1a0610; }
+    .meta { display:flex; gap: 14px; flex-wrap: wrap; font-size: 12px; opacity: .9; margin-top: 10px; }
+    .pill { background: rgba(255,255,255,.06); border: 1px solid rgba(255,255,255,.10); padding: 6px 10px; border-radius: 999px; }
+    .hint { font-size: 12px; opacity: .85; margin-top: 8px; line-height: 1.35; }
+    .warn { color: #ffd37a; }
+    code { background: rgba(255,255,255,.06); padding: 2px 6px; border-radius: 6px; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <h1>Offline Tool: Lọc theo <b>Lv (1–30)</b> và <b>Năm (2023–2030)</b></h1>
+
+    <div class="grid">
+      <div class="card">
+        <label>Dữ liệu đầu vào (mỗi dòng 1 record)</label>
+        <textarea id="input" placeholder="Ví dụ:
+oi7s.0|dYf7W3Q@|LV: 3|TIME REG: 25/12/2025
+abc|LV: 15|TIME REG: 10/06/2024
+xyz|LV: 31|TIME REG: 01/01/2026"></textarea>
+
+        <div class="hint">
+          Tool sẽ tự parse:
+          <ul>
+            <li><code>LV: 3</code> hoặc <code>Lv: 3</code> (không phân biệt hoa/thường)</li>
+            <li><code>TIME REG: 25/12/2025</code> hoặc <code>TIME REG: 2025-12-25</code></li>
+          </ul>
+          Nếu thiếu LV hoặc TIME REG thì dòng đó sẽ bị bỏ qua (và được đếm trong “Skipped”).
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="row">
+          <div>
+            <label>Lv min</label>
+            <input id="lvMin" type="number" min="1" max="30" value="1" />
+          </div>
+          <div>
+            <label>Lv max</label>
+            <input id="lvMax" type="number" min="1" max="30" value="30" />
+          </div>
+        </div>
+
+        <div class="row" style="margin-top:10px;">
+          <div>
+            <label>Năm min</label>
+            <input id="yMin" type="number" min="2023" max="2030" value="2023" />
+          </div>
+          <div>
+            <label>Năm max</label>
+            <input id="yMax" type="number" min="2023" max="2030" value="2030" />
+          </div>
+        </div>
+
+        <div class="row3" style="margin-top:10px;">
+          <div>
+            <label>Chế độ xuất</label>
+            <select id="mode">
+              <option value="raw">Giữ nguyên dòng raw</option>
+              <option value="csv">CSV (raw,lv,date,year)</option>
+              <option value="json">JSON array</option>
+            </select>
+          </div>
+          <div>
+            <label>Chuẩn ngày ưu tiên</label>
+            <select id="datePref">
+              <option value="auto" selected>Tự nhận dạng</option>
+              <option value="dmy">DD/MM/YYYY</option>
+              <option value="ymd">YYYY-MM-DD</option>
+            </select>
+          </div>
+          <div>
+            <label>Hiển thị lỗi parse</label>
+            <select id="showErrors">
+              <option value="no" selected>Không</option>
+              <option value="yes">Có</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="btns">
+          <button class="primary" id="btnFilter">Lọc</button>
+          <button class="ghost" id="btnCopy">Copy output</button>
+          <button class="ghost" id="btnDownload">Tải output (.txt)</button>
+          <button class="danger" id="btnClear">Xoá</button>
+        </div>
+
+        <div class="meta">
+          <div class="pill">Parsed: <b id="mParsed">0</b></div>
+          <div class="pill">Matched: <b id="mMatched">0</b></div>
+          <div class="pill">Skipped: <b id="mSkipped">0</b></div>
+        </div>
+
+        <div class="hint warn" id="errBox" style="display:none; margin-top:10px;"></div>
+      </div>
+    </div>
+
+    <div class="card" style="margin-top:12px;">
+      <label>Output</label>
+      <textarea id="output" placeholder="Kết quả sẽ hiện ở đây..." readonly></textarea>
+    </div>
+  </div>
+
+  <script>
+    // --- Parsing helpers ---
+    function parseLV(line) {
+      // Matches: LV: 3  | Lv:3 | lv : 03
+      const m = line.match(/\bLV\s*:\s*(\d{1,3})\b/i);
+      if (!m) return null;
+      const lv = Number(m[1]);
+      return Number.isFinite(lv) ? lv : null;
+    }
+
+    function parseTimeReg(line, pref = "auto") {
+      // Matches TIME REG: 25/12/2025 or TIME REG: 2025-12-25 (case-insensitive)
+      const m = line.match(/\bTIME\s*REG\s*:\s*([0-9]{1,4}[\/\-][0-9]{1,2}[\/\-][0-9]{1,4})\b/i);
+      if (!m) return null;
+
+      const s = m[1].trim();
+
+      // Normalize separators to "-"
+      const parts = s.replaceAll("/", "-").split("-");
+      if (parts.length !== 3) return null;
+
+      let y, mo, d;
+
+      const [p1, p2, p3] = parts.map(x => x.trim());
+
+      const isYMD = (p1.length === 4); // 2025-12-25
+      const isDMY = (p3.length === 4); // 25-12-2025
+
+      if (pref === "ymd" || (pref === "auto" && isYMD && !isDMY)) {
+        y = Number(p1); mo = Number(p2); d = Number(p3);
+      } else if (pref === "dmy" || (pref === "auto" && isDMY && !isYMD)) {
+        d = Number(p1); mo = Number(p2); y = Number(p3);
+      } else if (pref === "auto") {
+        // Ambiguous like 03-04-2025 -> assume DMY (common in VN)
+        d = Number(p1); mo = Number(p2); y = Number(p3);
+      } else {
+        return null;
+      }
+
+      if (![y, mo, d].every(Number.isFinite)) return null;
+      if (y < 1900 || y > 2100) return null;
+      if (mo < 1 || mo > 12) return null;
+      if (d < 1 || d > 31) return null;
+
+      // Create a Date (local), then verify components to avoid JS auto-rollover
+      const dt = new Date(y, mo - 1, d);
+      if (dt.getFullYear() !== y || (dt.getMonth() + 1) !== mo || dt.getDate() !== d) return null;
+
+      return dt;
+    }
+
+    function toISODate(dt) {
+      const y = dt.getFullYear();
+      const m = String(dt.getMonth() + 1).padStart(2, "0");
+      const d = String(dt.getDate()).padStart(2, "0");
+      return `${y}-${m}-${d}`;
+    }
+
+    // --- UI logic ---
+    const el = (id) => document.getElementById(id);
+
+    function clampInt(v, min, max, fallback) {
+      const n = Number(v);
+      if (!Number.isFinite(n)) return fallback;
+      return Math.min(max, Math.max(min, Math.trunc(n)));
+    }
+
+    function filterNow() {
+      const input = el("input").value || "";
+      const lines = input.split(/\r?\n/).map(s => s.trim()).filter(Boolean);
+
+      const lvMin = clampInt(el("lvMin").value, 1, 30, 1);
+      const lvMax = clampInt(el("lvMax").value, 1, 30, 30);
+      const yMin  = clampInt(el("yMin").value, 2023, 2030, 2023);
+      const yMax  = clampInt(el("yMax").value, 2023, 2030, 2030);
+
+      const mode = el("mode").value;
+      const datePref = el("datePref").value;
+      const showErrors = el("showErrors").value === "yes";
+
+      const errors = [];
+      let parsed = 0, matched = 0, skipped = 0;
+
+      const rows = [];
+
+      for (let i = 0; i < lines.length; i++) {
+        const line = lines[i];
+
+        const lv = parseLV(line);
+        const dt = parseTimeReg(line, datePref);
+
+        if (lv == null || dt == null) {
+          skipped++;
+          if (showErrors) {
+            errors.push(`Line ${i+1}: skip (LV=${lv}, TIME_REG=${dt ? toISODate(dt) : "null"}) → ${line}`);
+          }
+          continue;
+        }
+
+        parsed++;
+
+        const year = dt.getFullYear();
+        const ok = (lv >= Math.min(lvMin, lvMax) && lv <= Math.max(lvMin, lvMax)) &&
+                   (year >= Math.min(yMin, yMax) && year <= Math.max(yMin, yMax));
+
+        if (!ok) continue;
+
+        matched++;
+
+        rows.push({
+          raw: line,
+          lv,
+          date: toISODate(dt),
+          year
+        });
+      }
+
+      // Output formatting
+      let out = "";
+      if (mode === "raw") {
+        out = rows.map(r => r.raw).join("\n");
+      } else if (mode === "csv") {
+        out = "raw,lv,date,year\n" + rows.map(r => {
+          // CSV-escape raw (quote and double quotes)
+          const rawEsc = `"${String(r.raw).replaceAll('"','""')}"`;
+          return `${rawEsc},${r.lv},${r.date},${r.year}`;
+        }).join("\n");
+      } else if (mode === "json") {
+        out = JSON.stringify(rows, null, 2);
+      }
+
+      el("output").value = out;
+
+      el("mParsed").textContent = String(parsed);
+      el("mMatched").textContent = String(matched);
+      el("mSkipped").textContent = String(skipped);
+
+      const errBox = el("errBox");
+      if (showErrors && errors.length) {
+        errBox.style.display = "block";
+        errBox.textContent = errors.slice(0, 40).join("\n") + (errors.length > 40 ? `\n... (+${errors.length-40} dòng nữa)` : "");
+      } else {
+        errBox.style.display = "none";
+        errBox.textContent = "";
+      }
+    }
+
+    async function copyOutput() {
+      const text = el("output").value || "";
+      try {
+        await navigator.clipboard.writeText(text);
+      } catch {
+        // Fallback
+        el("output").focus();
+        el("output").select();
+        document.execCommand("copy");
+      }
+    }
+
+    function downloadOutput() {
+      const text = el("output").value || "";
+      const blob = new Blob([text], { type: "text/plain;charset=utf-8" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "filtered_output.txt";
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+    }
+
+    function clearAll() {
+      el("input").value = "";
+      el("output").value = "";
+      el("mParsed").textContent = "0";
+      el("mMatched").textContent = "0";
+      el("mSkipped").textContent = "0";
+      el("errBox").style.display = "none";
+      el("errBox").textContent = "";
+    }
+
+    // Wire up
+    el("btnFilter").addEventListener("click", filterNow);
+    el("btnCopy").addEventListener("click", copyOutput);
+    el("btnDownload").addEventListener("click", downloadOutput);
+    el("btnClear").addEventListener("click", clearAll);
+
+    // Auto-run on Ctrl+Enter
+    el("input").addEventListener("keydown", (e) => {
+      if ((e.ctrlKey || e.metaKey) && e.key === "Enter") filterNow();
+    });
+  </script>
+</body>
+</html>
